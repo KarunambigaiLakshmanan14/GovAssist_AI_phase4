@@ -1,3 +1,4 @@
+
 import os
 import sys
 import sqlite3
@@ -21,12 +22,12 @@ load_dotenv(os.path.join(_ROOT_DIR, ".env"), override=False)
 app = Flask(__name__)
 app.secret_key = os.getenv("FLASK_SECRET_KEY", "govassist-secret-key")
 app.config["DB_PATH"] = DB_PATH
+
 app.register_blueprint(routes_bp)
 app.register_blueprint(chatbot_bp)
 
 
 def init_b2g_billing():
-    """Ensure users email column, B2G billing config, and payment records tables exist."""
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
@@ -36,7 +37,7 @@ def init_b2g_billing():
     if user_cols and "email" not in user_cols:
         cursor.execute("ALTER TABLE users ADD COLUMN email TEXT")
 
-    cursor.execute('''
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS platform_billing (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             monthly_subscription_fee REAL DEFAULT 10000.0,
@@ -44,9 +45,9 @@ def init_b2g_billing():
             developer_upi_id TEXT DEFAULT 'govassist.dev@okicici',
             payee_name TEXT DEFAULT 'GovAssist AI Developer'
         )
-    ''')
+    """)
 
-    cursor.execute('''
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS billing_payments (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             billing_cycle TEXT NOT NULL,
@@ -59,30 +60,37 @@ def init_b2g_billing():
             status TEXT DEFAULT 'Paid',
             paid_at TEXT NOT NULL
         )
-    ''')
+    """)
 
     existing_cols = {
-        col[1] for col in cursor.execute("PRAGMA table_info(platform_billing)").fetchall()
+        col[1] for col in cursor.execute(
+            "PRAGMA table_info(platform_billing)"
+        ).fetchall()
     }
+
     if "developer_upi_id" not in existing_cols:
         cursor.execute(
             "ALTER TABLE platform_billing ADD COLUMN developer_upi_id TEXT DEFAULT 'govassist.dev@okicici'"
         )
+
     if "payee_name" not in existing_cols:
         cursor.execute(
             "ALTER TABLE platform_billing ADD COLUMN payee_name TEXT DEFAULT 'GovAssist AI Developer'"
         )
 
     cursor.execute("SELECT COUNT(*) FROM platform_billing")
+
     if cursor.fetchone()[0] == 0:
-        cursor.execute(
-            """
+        cursor.execute("""
             INSERT INTO platform_billing
-            (monthly_subscription_fee, per_transaction_rate, developer_upi_id, payee_name)
+            (monthly_subscription_fee, per_transaction_rate,
+             developer_upi_id, payee_name)
             VALUES (?, ?, ?, ?)
-            """,
-            (10000.0, 5.0, "govassist.dev@okicici", "GovAssist AI Developer")
-        )
+        """, (
+            10000.0, 5.0,
+            "govassist.dev@okicici",
+            "GovAssist AI Developer"
+        ))
     else:
         cursor.execute(
             "UPDATE platform_billing SET monthly_subscription_fee = 10000.0 WHERE monthly_subscription_fee = 50000.0"
@@ -92,7 +100,10 @@ def init_b2g_billing():
     conn.close()
 
 
+# Initialize database when Gunicorn imports this application.
+init_db()
+init_b2g_billing()
+
+
 if __name__ == "__main__":
-    init_db()
-    init_b2g_billing()
-    app.run(debug=True)
+    app.run(debug=False)
